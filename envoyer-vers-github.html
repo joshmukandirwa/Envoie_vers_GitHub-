@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Envoyer vers GitHub</title>
+<style>
+  :root {
+    --principal: #1DA851;
+    --principal-dark: #17903F;
+    --fond: #FAFBF9;
+    --texte: #1B1E1C;
+    --texte-doux: #6E756F;
+    --bordure: #E4E9E5;
+    --erreur: #E0455F;
+  }
+  * { box-sizing: border-box; margin:0; padding:0; }
+  body {
+    font-family: -apple-system, system-ui, sans-serif;
+    background: var(--fond);
+    color: var(--texte);
+    padding: 20px;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  p.sous { color: var(--texte-doux); font-size: 13px; margin-bottom: 20px; }
+  .bloc {
+    background: white;
+    border: 1px solid var(--bordure);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  label { display:block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--texte-doux); }
+  input[type=text], input[type=password] {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--bordure);
+    font-size: 14px;
+    margin-bottom: 12px;
+    outline: none;
+  }
+  input:focus { border-color: var(--principal); }
+  .aide {
+    font-size: 12px;
+    color: var(--texte-doux);
+    background: #F1F4F1;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    line-height: 1.5;
+  }
+  .aide a { color: var(--principal); font-weight: 600; }
+  button {
+    width: 100%;
+    padding: 14px;
+    border-radius: 10px;
+    border: none;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-principal { background: var(--principal); color: white; }
+  .btn-principal:disabled { background: #B9E3C6; cursor: not-allowed; }
+  .btn-secondaire { background: white; border: 1.5px solid var(--bordure); color: var(--texte); margin-bottom: 12px; }
+  #zoneFichiers {
+    border: 2px dashed var(--bordure);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--texte-doux);
+    margin-bottom: 12px;
+  }
+  #listeFichiers { font-size: 12px; color: var(--texte-doux); max-height: 120px; overflow-y: auto; margin-bottom: 8px; }
+  #journal {
+    background: #111;
+    color: #b8f5c8;
+    font-family: monospace;
+    font-size: 12px;
+    border-radius: 10px;
+    padding: 12px;
+    max-height: 260px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    display: none;
+  }
+  .ligne-erreur { color: #ff8080; }
+</style>
+</head>
+<body>
+
+<h1>Envoyer vers GitHub</h1>
+<p class="sous">Envoie un dossier de projet directement sur un dépôt GitHub, depuis ton téléphone, sans terminal.</p>
+
+<div class="bloc">
+  <label>Nom d'utilisateur GitHub</label>
+  <input type="text" id="proprietaire" placeholder="ex: joshmukandirwa">
+
+  <label>Nom du dépôt</label>
+  <input type="text" id="depot" placeholder="ex: masolo-backend">
+
+  <label>Branche</label>
+  <input type="text" id="branche" value="main">
+
+  <label>Token d'accès personnel GitHub</label>
+  <input type="password" id="token" placeholder="ghp_xxxxxxxxxxxx">
+  <div class="aide">
+    Pas encore de token ? Sur GitHub : <b>Photo de profil → Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token</b>. Coche la case <b>repo</b>, génère, puis copie-colle le token ici.
+    <br><br>
+    ⚠️ Le token n'est jamais sauvegardé — il reste seulement dans cette page tant qu'elle est ouverte.
+  </div>
+</div>
+
+<div class="bloc">
+  <label>Dossier du projet à envoyer</label>
+  <div id="zoneFichiers">Aucun dossier sélectionné</div>
+  <input type="file" id="inputFichiers" webkitdirectory directory multiple style="display:none">
+  <button class="btn-secondaire" onclick="document.getElementById('inputFichiers').click()">📁 Choisir le dossier</button>
+  <div id="listeFichiers"></div>
+</div>
+
+<button class="btn-principal" id="btnEnvoyer" onclick="envoyerTout()" disabled>Envoyer sur GitHub</button>
+
+<div id="journal"></div>
+
+<script>
+let fichiersSelectionnes = [];
+
+document.getElementById('inputFichiers').addEventListener('change', (e) => {
+  const tous = Array.from(e.target.files);
+  // On ignore les dossiers/fichiers inutiles
+  fichiersSelectionnes = tous.filter(f => {
+    const chemin = f.webkitRelativePath;
+    return !chemin.includes('node_modules/') &&
+           !chemin.includes('/.git/') &&
+           !chemin.endsWith('.DS_Store');
+  });
+
+  const zone = document.getElementById('zoneFichiers');
+  const liste = document.getElementById('listeFichiers');
+  const btn = document.getElementById('btnEnvoyer');
+
+  if (fichiersSelectionnes.length === 0) {
+    zone.textContent = "Aucun fichier valide trouvé";
+    btn.disabled = true;
+    return;
+  }
+
+  zone.textContent = `✅ ${fichiersSelectionnes.length} fichier(s) prêt(s) à envoyer`;
+  liste.innerHTML = fichiersSelectionnes.map(f => `• ${f.webkitRelativePath}`).join('<br>');
+  btn.disabled = false;
+});
+
+function ecrireJournal(texte, estErreur = false) {
+  const journal = document.getElementById('journal');
+  journal.style.display = 'block';
+  const ligne = document.createElement('div');
+  if (estErreur) ligne.className = 'ligne-erreur';
+  ligne.textContent = texte;
+  journal.appendChild(ligne);
+  journal.scrollTop = journal.scrollHeight;
+}
+
+function lireFichierEnBase64(fichier) {
+  return new Promise((resolve, reject) => {
+    const lecteur = new FileReader();
+    lecteur.onload = () => resolve(lecteur.result.split(',')[1]);
+    lecteur.onerror = reject;
+    lecteur.readAsDataURL(fichier);
+  });
+}
+
+async function envoyerFichierUnique(proprietaire, depot, branche, token, cheminRepo, contenuBase64) {
+  const url = `https://api.github.com/repos/${proprietaire}/${depot}/contents/${cheminRepo}`;
+
+  // On vérifie si le fichier existe déjà (pour le mettre à jour proprement)
+  let sha = null;
+  const verif = await fetch(`${url}?ref=${branche}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (verif.ok) {
+    const donnees = await verif.json();
+    sha = donnees.sha;
+  }
+
+  const corps = {
+    message: sha ? `Mise à jour de ${cheminRepo}` : `Ajout de ${cheminRepo}`,
+    content: contenuBase64,
+    branch: branche,
+  };
+  if (sha) corps.sha = sha;
+
+  const reponse = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(corps),
+  });
+
+  if (!reponse.ok) {
+    const erreur = await reponse.json();
+    throw new Error(erreur.message || 'Erreur inconnue');
+  }
+}
+
+async function envoyerTout() {
+  const proprietaire = document.getElementById('proprietaire').value.trim();
+  const depot = document.getElementById('depot').value.trim();
+  const branche = document.getElementById('branche').value.trim() || 'main';
+  const token = document.getElementById('token').value.trim();
+
+  if (!proprietaire || !depot || !token) {
+    alert("Remplis le nom d'utilisateur, le dépôt et le token avant de continuer.");
+    return;
+  }
+
+  const btn = document.getElementById('btnEnvoyer');
+  btn.disabled = true;
+  btn.textContent = "Envoi en cours...";
+  document.getElementById('journal').innerHTML = '';
+  ecrireJournal(`Début de l'envoi vers ${proprietaire}/${depot} (${branche})...`);
+
+  let reussis = 0;
+  let echecs = 0;
+
+  for (const fichier of fichiersSelectionnes) {
+    // On enlève le nom du dossier racine du chemin (ex: masolo-backend/server.js -> server.js)
+    const cheminRepo = fichier.webkitRelativePath.split('/').slice(1).join('/');
+
+    try {
+      const base64 = await lireFichierEnBase64(fichier);
+      await envoyerFichierUnique(proprietaire, depot, branche, token, cheminRepo, base64);
+      ecrireJournal(`✅ ${cheminRepo}`);
+      reussis++;
+    } catch (err) {
+      ecrireJournal(`❌ ${cheminRepo} — ${err.message}`, true);
+      echecs++;
+    }
+  }
+
+  ecrireJournal(`\nTerminé : ${reussis} envoyé(s), ${echecs} échec(s).`);
+  btn.disabled = false;
+  btn.textContent = "Envoyer sur GitHub";
+}
+</script>
+
+</body>
+</html>
